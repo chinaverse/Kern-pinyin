@@ -13,6 +13,7 @@
 #include "../../ui/theme.h"
 #include "../../utils/bip39_lang.h"
 #include "../../utils/secure_mem.h"
+#include "secure_memory.h"
 #include "../shared/address_checker.h"
 #include "../shared/descriptor_loader.h"
 #include "kern_wally.h"

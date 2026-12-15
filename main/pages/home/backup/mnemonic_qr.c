@@ -10,6 +10,7 @@
 #include "../../../ui/theme_widgets.h"
 #include "../../../utils/bip39_lang.h"
 #include "../../../utils/secure_mem.h"
+#include "secure_memory.h"
 #include "../../../utils/session_cleanup.h"
 #include "../../shared/kef_encrypt_page.h"
 #include <lvgl.h>

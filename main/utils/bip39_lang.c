@@ -4,6 +4,7 @@
 #include "bip39_filter_zh.h"
 #include "kern_wally.h"
 #include "secure_mem.h"
+#include "secure_memory.h"
 #include <stdlib.h>
 #include <string.h>
 #include <wally_bip39.h>

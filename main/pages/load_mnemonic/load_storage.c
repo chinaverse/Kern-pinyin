@@ -146,8 +146,6 @@ void load_storage_page_create(lv_obj_t *parent, void (*return_cb)(void),
 
 void load_storage_page_show(void) { storage_browser_show(); }
 
-void load_storage_page_hide(void) { storage_browser_hide(); }
-
 void load_storage_page_destroy(void) {
   session_cleanup_unregister(load_storage_page_destroy);
   storage_browser_destroy();

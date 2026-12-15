@@ -6,7 +6,7 @@
 #include "../../core/registry.h"
 #include "../../core/secp_hardening.h"
 #include "../../core/wallet.h"
-#include "../../qr/encoder.h"
+#include "../../qr/seedqr.h"
 #include "../../ui/assets/icons.h"
 #include "../../ui/dialog.h"
 #include "../../ui/language_selector.h"
@@ -17,6 +17,7 @@
 #include "../shared/descriptor_loader.h"
 #include "kern_wally.h"
 #include "scan_internal.h"
+#include "secure_memory.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
@@ -34,16 +35,18 @@ static void descriptor_load_done_cb(void) {
     scan_ctx.return_cb();
 }
 
-static void scan_descriptor_validation_cb(descriptor_validation_result_t result,
-                                          void *user_data) {
+static void
+scan_descriptor_validation_cb(const descriptor_validation_outcome_t *outcome,
+                              void *user_data) {
   (void)user_data;
 
-  if (result == VALIDATION_SUCCESS) {
-    descriptor_loader_show_loaded_menu(descriptor_load_done_cb);
+  if (outcome->result == VALIDATION_SUCCESS) {
+    descriptor_loader_show_loaded_menu(outcome->registry_id,
+                                       descriptor_load_done_cb);
     return;
   }
 
-  descriptor_loader_show_error(result);
+  descriptor_loader_show_error(outcome);
   if (scan_ctx.return_cb)
     scan_ctx.return_cb();
 }
@@ -172,6 +175,7 @@ void scan_handle_mnemonic(const char *data, size_t len) {
   // Store mnemonic for the language choice and confirmation callbacks
   scan_ctx.scanned_mnemonic = mnemonic;
 
-  ui_mnemonic_lang_selector_create(lv_screen_active(), scan_mnemonic_lang_back_cb,
+  ui_mnemonic_lang_selector_create(lv_screen_active(),
+                                   scan_mnemonic_lang_back_cb,
                                    scan_mnemonic_lang_chosen_cb);
 }

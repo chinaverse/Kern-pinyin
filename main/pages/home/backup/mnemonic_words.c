@@ -204,7 +204,7 @@ void mnemonic_words_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   lv_obj_set_style_pad_hor(toggle_btn, theme_small_padding(), 0);
   lv_obj_set_style_pad_ver(toggle_btn, theme_small_padding() / 2, 0);
   lv_obj_align(toggle_btn, LV_ALIGN_TOP_RIGHT, -theme_small_padding(),
-              theme_small_padding());
+               theme_small_padding());
   lv_obj_add_event_cb(toggle_btn, toggle_lang_cb, LV_EVENT_CLICKED, NULL);
 
   toggle_label = lv_label_create(toggle_btn);
@@ -218,15 +218,9 @@ void mnemonic_words_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -theme_default_padding());
 }
 
-void mnemonic_words_page_show(void) {
-  if (mnemonic_screen)
-    lv_obj_clear_flag(mnemonic_screen, LV_OBJ_FLAG_HIDDEN);
-}
+void mnemonic_words_page_show(void) { ui_show(mnemonic_screen); }
 
-void mnemonic_words_page_hide(void) {
-  if (mnemonic_screen)
-    lv_obj_add_flag(mnemonic_screen, LV_OBJ_FLAG_HIDDEN);
-}
+void mnemonic_words_page_hide(void) { ui_hide(mnemonic_screen); }
 
 void mnemonic_words_page_destroy(void) {
   session_cleanup_unregister(mnemonic_words_page_destroy);

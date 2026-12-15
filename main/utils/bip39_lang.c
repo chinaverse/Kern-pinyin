@@ -4,6 +4,7 @@
 #include "bip39_filter_zh.h"
 #include "kern_wally.h"
 #include "secure_mem.h"
+#include "secure_memory.h"
 #include <stdlib.h>
 #include <string.h>
 #include <wally_bip39.h>
@@ -102,8 +103,7 @@ bool bip39_lang_translate_en_to_zh(const char *mnemonic, char *out,
 
   const struct words *zh_words = kern_bip39_zh_wordlist();
   struct words *en_words = NULL;
-  if (!zh_words || bip39_get_wordlist(NULL, &en_words) != WALLY_OK ||
-      !en_words)
+  if (!zh_words || bip39_get_wordlist(NULL, &en_words) != WALLY_OK || !en_words)
     return false;
 
   out[0] = '\0';

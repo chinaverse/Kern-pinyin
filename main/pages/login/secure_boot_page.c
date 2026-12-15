@@ -50,14 +50,17 @@ static void heading(const char *msg, lv_color_t color) {
 }
 
 static void add_digests(void) {
+  static const char HEX[] = "0123456789abcdef";
   for (unsigned i = 0; i < SECURE_BOOT_KEY_COUNT; i++) {
     char hex[SECURE_BOOT_DIGEST_LEN * 2 + SECURE_BOOT_DIGEST_LEN / 4 + 1];
     size_t n = 0;
     for (unsigned b = 0; b < SECURE_BOOT_DIGEST_LEN; b++) {
       if (b && b % 4 == 0)
         hex[n++] = ' ';
-      n += snprintf(hex + n, sizeof(hex) - n, "%02x", status.digests[i][b]);
+      hex[n++] = HEX[status.digests[i][b] >> 4];
+      hex[n++] = HEX[status.digests[i][b] & 0x0f];
     }
+    hex[n] = '\0';
     char title[24];
     snprintf(title, sizeof(title), "Key %u%s", i + 1,
              status.revoked[i] ? " (revoked)" : "");
@@ -273,15 +276,9 @@ void secure_boot_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   start_task(false);
 }
 
-void secure_boot_page_show(void) {
-  if (screen)
-    lv_obj_clear_flag(screen, LV_OBJ_FLAG_HIDDEN);
-}
+void secure_boot_page_show(void) { ui_show(screen); }
 
-void secure_boot_page_hide(void) {
-  if (screen)
-    lv_obj_add_flag(screen, LV_OBJ_FLAG_HIDDEN);
-}
+void secure_boot_page_hide(void) { ui_hide(screen); }
 
 void secure_boot_page_destroy(void) {
   session_cleanup_unregister(secure_boot_page_destroy);

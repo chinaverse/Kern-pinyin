@@ -24,7 +24,8 @@ typedef void (*mnemonic_lang_callback_t)(bip39_lang_t lang);
  * @param back_cb Callback for back button (NULL for no back button)
  * @param on_select Callback when a language is selected
  */
-void ui_mnemonic_lang_selector_create(lv_obj_t *parent, ui_menu_callback_t back_cb,
+void ui_mnemonic_lang_selector_create(lv_obj_t *parent,
+                                      ui_menu_callback_t back_cb,
                                       mnemonic_lang_callback_t on_select);
 
 #endif

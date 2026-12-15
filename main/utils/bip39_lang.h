@@ -97,8 +97,8 @@ bip39_lang_translate_en_to_zh(const char *mnemonic, char *out, size_t out_len);
  *         wasn't found, the output didn't fit, or a wordlist failed to
  *         load.
  */
-KERN_WARN_UNUSED_RESULT bool
-bip39_lang_translate_to(const char *mnemonic, bip39_lang_t dst_lang,
-                        char *out, size_t out_len);
+KERN_WARN_UNUSED_RESULT bool bip39_lang_translate_to(const char *mnemonic,
+                                                     bip39_lang_t dst_lang,
+                                                     char *out, size_t out_len);
 
 #endif // BIP39_LANG_H

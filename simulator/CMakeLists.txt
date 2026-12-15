@@ -1,27 +1,32 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.22)
 project(kern_simulator C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-
-# Configurable display resolution (default 720x720)
-if(NOT DEFINED SIM_LCD_H_RES)
-  set(SIM_LCD_H_RES 720)
-endif()
-if(NOT DEFINED SIM_LCD_V_RES)
-  set(SIM_LCD_V_RES 720)
-endif()
 
 # Board identity (passed from justfile, default wave_4b)
 if(NOT DEFINED SIM_BOARD)
   set(SIM_BOARD "wave_4b")
 endif()
 
-# Board feature flags
-if(SIM_BOARD STREQUAL "wave_35")
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/boards.cmake)
+kern_board_load_by_name("${SIM_BOARD}")
+
+# Configurable display resolution (defaults to the selected board's panel)
+if(NOT DEFINED SIM_LCD_H_RES)
+  set(SIM_LCD_H_RES ${KERN_BOARD_WIDTH})
+endif()
+if(NOT DEFINED SIM_LCD_V_RES)
+  set(SIM_LCD_V_RES ${KERN_BOARD_HEIGHT})
+endif()
+
+# Board feature flags derived from boards.json
+if(KERN_BOARD_PMIC STREQUAL "custom")
   set(BSP_HAS_PMIC TRUE)
-elseif(SIM_BOARD STREQUAL "wave_43" OR SIM_BOARD STREQUAL "wave_5"
-       OR SIM_BOARD STREQUAL "wave_7b")
+  if(KERN_BOARD_CAN_POWER_OFF)
+    set(BSP_PMIC_CAN_POWER_OFF TRUE)
+  endif()
+elseif(KERN_BOARD_PMIC STREQUAL "adc")
   set(BSP_BATTERY_ADC TRUE)
 endif()
 
@@ -48,6 +53,7 @@ set(WALLY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../components/libwally-core)
 
 add_library(wally STATIC
     ${WALLY_DIR}/kern_wally.c
+    ${WALLY_DIR}/kern_wally_zh.c  # Kern-pinyin: Chinese BIP39 wordlist
     ../components/secure_memory/secret_alloc.c
     ${WALLY_DIR}/upstream/src/amalgamation/combined.c
 )
@@ -127,6 +133,9 @@ set(SIM_SOURCES
     ${APP_UI_DIR}/assets/icons_32.c
     ${APP_UI_DIR}/assets/icons_34.c
     ${APP_UI_DIR}/assets/icons_40.c
+    # Kern-pinyin: Chinese BIP39 word glyphs
+    ${APP_UI_DIR}/assets/bip39_zh_16.c
+    ${APP_UI_DIR}/assets/bip39_zh_32.c
 )
 
 # --- ESP-IDF stubs (NVS, FreeRTOS, eFuse, storage) ---
@@ -146,9 +155,13 @@ set(APP_UTIL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/session_cleanup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../components/secure_memory/secure_memory.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_filter.c
+    # Kern-pinyin: Chinese mnemonic language detection/translation, pinyin filter
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_lang.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_filter_zh.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_zh_pinyin_data.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/camera_pipeline.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/dice_quality.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/estimated_entropy.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/session.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/utf8.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/text_file.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/worker_task.c
@@ -173,10 +186,14 @@ set(APP_CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/multisig_setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/key.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/message_sign.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/payload_classify.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/bip322.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/psbt.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/psbt_audit.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/psbt_classify.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/psbt_sign.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/psbt_gate.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/psbt_parse.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/psbt_review.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/ss_whitelist.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/registry.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/core/bip138_crypto.c
@@ -200,27 +217,35 @@ set(APP_CORE_SOURCES
 
 # --- UI components ---
 set(APP_UI_SOURCES
+    ${APP_UI_DIR}/address_label.c
     ${APP_UI_DIR}/dialog.c
     ${APP_UI_DIR}/dropdown_page.c
     ${APP_UI_DIR}/input_helpers.c
     ${APP_UI_DIR}/keyboard.c
     ${APP_UI_DIR}/menu.c
+    ${APP_UI_DIR}/nav.c
     ${APP_UI_DIR}/numeric_keypad.c
     ${APP_UI_DIR}/oneshot.c
     ${APP_UI_DIR}/path_keypad.c
     ${APP_UI_DIR}/power.c
+    ${APP_UI_DIR}/qr_grid_view.c
+    ${APP_UI_DIR}/qr_widget.c
     ${APP_UI_DIR}/word_selector.c
+    ${APP_UI_DIR}/language_selector.c  # Kern-pinyin
     ${APP_UI_DIR}/wallet_source_picker.c
     ${APP_UI_DIR}/battery.c
     ${APP_UI_DIR}/key_info.c
     ${APP_UI_DIR}/text_fit.c
     ${APP_UI_DIR}/sankey.c
+    ${APP_UI_DIR}/session.c
     ${APP_UI_DIR}/settings_row.c
 )
 
 # --- PIN pages ---
 set(PIN_PAGE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/pages/pin/pin_page.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/pages/pin/pin_unlock.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/pages/pin/pin_setup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/pages/pin/pin_settings.c
 )
 
@@ -311,6 +336,8 @@ set(APP_PAGE_SOURCES
     ${APP_PAGES_DIR}/shared/kef_encrypt_page.c
     ${APP_PAGES_DIR}/shared/key_confirmation.c
     ${APP_PAGES_DIR}/shared/mnemonic_editor.c
+    ${APP_PAGES_DIR}/shared/qr_scanner.c
+    ${APP_PAGES_DIR}/shared/qr_viewer.c
     ${APP_PAGES_DIR}/shared/sd_file_browser.c
     ${APP_PAGES_DIR}/shared/storage_browser.c
     ${APP_PAGES_DIR}/shared/text_input_scan.c
@@ -338,12 +365,10 @@ set(APP_PAGE_SOURCES
 
 # --- QR + k_quirc + cUR ---
 set(QR_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/../main/qr/encoder.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/qr/seedqr.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/qr/parser.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../main/qr/viewer.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/qr/export.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../main/qr/scanner.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/qr/scanner_engine.c
 )
 
 file(GLOB KQUIRC_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../components/k_quirc/src/*.c)
@@ -430,14 +455,9 @@ target_compile_definitions(kern_simulator PRIVATE
     K_QUIRC_BILINEAR_THRESHOLD
     $<$<BOOL:${SIM_WEBCAM}>:SIM_WEBCAM=1>
     $<$<BOOL:${BSP_HAS_PMIC}>:BSP_HAS_PMIC=1>
+    $<$<BOOL:${BSP_PMIC_CAN_POWER_OFF}>:BSP_PMIC_CAN_POWER_OFF=1>
     $<$<BOOL:${BSP_BATTERY_ADC}>:BSP_BATTERY_ADC=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_4b>:CONFIG_KERN_BOARD_WAVE_4B=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_35>:CONFIG_KERN_BOARD_WAVE_35=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_5>:CONFIG_KERN_BOARD_WAVE_5=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_43>:CONFIG_KERN_BOARD_WAVE_43=1>
-    $<$<STREQUAL:${SIM_BOARD},crowpanel>:CONFIG_KERN_BOARD_CROWPANEL=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_7b>:CONFIG_KERN_BOARD_WAVE_7B=1>
-    $<$<STREQUAL:${SIM_BOARD},p4_pico>:CONFIG_KERN_BOARD_P4_PICO=1>
+    ${KERN_BOARD_KCONFIG}=1
 )
 
 target_compile_options(kern_simulator PRIVATE

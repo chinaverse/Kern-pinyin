@@ -55,10 +55,9 @@ static void success_from_kef_decrypt(const uint8_t *data, size_t len) {
         kern_bip39_mnemonic_from_bytes(kern_bip39_zh_wordlist(), data, len,
                                        &mnemonic) == WALLY_OK &&
         mnemonic) {
-      key_confirmation_page_create(lv_screen_active(),
-                                   return_from_key_confirmation,
-                                   success_from_key_confirmation, mnemonic,
-                                   strlen(mnemonic), true);
+      key_confirmation_page_create(
+          lv_screen_active(), return_from_key_confirmation,
+          success_from_key_confirmation, mnemonic, strlen(mnemonic), true);
       key_confirmation_page_show();
       wally_free_string(mnemonic);
       kef_decrypt_page_destroy();
@@ -145,8 +144,6 @@ void load_storage_page_create(lv_obj_t *parent, void (*return_cb)(void),
 }
 
 void load_storage_page_show(void) { storage_browser_show(); }
-
-void load_storage_page_hide(void) { storage_browser_hide(); }
 
 void load_storage_page_destroy(void) {
   session_cleanup_unregister(load_storage_page_destroy);

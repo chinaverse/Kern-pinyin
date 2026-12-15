@@ -49,9 +49,11 @@ static void flush(lv_display_t *display, const lv_area_t *area,
 static lv_obj_t *find_button(lv_obj_t *root, const char *text) {
   if (lv_obj_check_type(root, &lv_label_class) &&
       strcmp(lv_label_get_text(root), text) == 0) {
-    lv_obj_t *parent = lv_obj_get_parent(root);
-    if (lv_obj_check_type(parent, &lv_button_class))
-      return parent;
+    // A menu entry's label sits in a content container inside the button.
+    for (lv_obj_t *parent = lv_obj_get_parent(root); parent;
+         parent = lv_obj_get_parent(parent))
+      if (lv_obj_check_type(parent, &lv_button_class))
+        return parent;
   }
   for (uint32_t i = 0; i < lv_obj_get_child_count(root); ++i) {
     lv_obj_t *found = find_button(lv_obj_get_child(root, i), text);
@@ -87,6 +89,10 @@ static void replace_key(unsigned seed, bool confirm) {
   unsigned before = returns;
   scan_load_content(lv_screen_active(), (const uint8_t *)mnemonics[seed],
                     strlen(mnemonics[seed]), NULL, NULL, returned, NULL);
+  // Kern-pinyin asks which wordlist to show a scanned mnemonic in first.
+  lv_obj_t *english = find_button(lv_screen_active(), "English");
+  assert(english);
+  lv_obj_send_event(english, LV_EVENT_CLICKED, NULL);
   lv_obj_t *button = find_button(lv_screen_active(), confirm ? "Yes" : "No");
   assert(button);
   lv_obj_send_event(button, LV_EVENT_CLICKED, NULL);

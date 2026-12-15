@@ -53,6 +53,7 @@ set(WALLY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../components/libwally-core)
 
 add_library(wally STATIC
     ${WALLY_DIR}/kern_wally.c
+    ${WALLY_DIR}/kern_wally_zh.c  # Kern-pinyin: Chinese BIP39 wordlist
     ../components/secure_memory/secret_alloc.c
     ${WALLY_DIR}/upstream/src/amalgamation/combined.c
 )
@@ -132,6 +133,9 @@ set(SIM_SOURCES
     ${APP_UI_DIR}/assets/icons_32.c
     ${APP_UI_DIR}/assets/icons_34.c
     ${APP_UI_DIR}/assets/icons_40.c
+    # Kern-pinyin: Chinese BIP39 word glyphs
+    ${APP_UI_DIR}/assets/bip39_zh_16.c
+    ${APP_UI_DIR}/assets/bip39_zh_32.c
 )
 
 # --- ESP-IDF stubs (NVS, FreeRTOS, eFuse, storage) ---
@@ -151,6 +155,10 @@ set(APP_UTIL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/session_cleanup.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../components/secure_memory/secure_memory.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_filter.c
+    # Kern-pinyin: Chinese mnemonic language detection/translation, pinyin filter
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_lang.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_filter_zh.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/bip39_zh_pinyin_data.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/camera_pipeline.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/dice_quality.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../main/utils/estimated_entropy.c
@@ -223,6 +231,7 @@ set(APP_UI_SOURCES
     ${APP_UI_DIR}/qr_grid_view.c
     ${APP_UI_DIR}/qr_widget.c
     ${APP_UI_DIR}/word_selector.c
+    ${APP_UI_DIR}/language_selector.c  # Kern-pinyin
     ${APP_UI_DIR}/wallet_source_picker.c
     ${APP_UI_DIR}/battery.c
     ${APP_UI_DIR}/key_info.c

@@ -328,7 +328,8 @@ int main(void) {
   session_cleanup_run();
   assert(!mnemonic_editor_get_mnemonic());
   key_confirmation_page_create(lv_screen_active(), unexpected_callback,
-                               unexpected_callback, mnemonic, strlen(mnemonic));
+                               unexpected_callback, mnemonic, strlen(mnemonic),
+                               false);
   session_cleanup_run();
   lv_obj_clean(lv_screen_active());
   lv_tick_inc(2100);

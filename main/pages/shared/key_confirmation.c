@@ -13,9 +13,9 @@
 #include "../../utils/bip39_lang.h"
 #include "../../utils/memory_utils.h"
 #include "../../utils/secure_mem.h"
-#include "secure_memory.h"
 #include "../../utils/session_cleanup.h"
 #include "descriptor_loader.h"
+#include "secure_memory.h"
 #include <lvgl.h>
 #include <string.h>
 

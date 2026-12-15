@@ -49,7 +49,8 @@ static void back_wrapper_cb(void) {
   }
 }
 
-void ui_mnemonic_lang_selector_create(lv_obj_t *parent, ui_menu_callback_t back_cb,
+void ui_mnemonic_lang_selector_create(lv_obj_t *parent,
+                                      ui_menu_callback_t back_cb,
                                       mnemonic_lang_callback_t on_select) {
   if (!parent || !on_select)
     return;

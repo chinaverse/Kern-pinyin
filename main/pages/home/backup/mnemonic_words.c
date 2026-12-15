@@ -204,7 +204,7 @@ void mnemonic_words_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   lv_obj_set_style_pad_hor(toggle_btn, theme_small_padding(), 0);
   lv_obj_set_style_pad_ver(toggle_btn, theme_small_padding() / 2, 0);
   lv_obj_align(toggle_btn, LV_ALIGN_TOP_RIGHT, -theme_small_padding(),
-              theme_small_padding());
+               theme_small_padding());
   lv_obj_add_event_cb(toggle_btn, toggle_lang_cb, LV_EVENT_CLICKED, NULL);
 
   toggle_label = lv_label_create(toggle_btn);

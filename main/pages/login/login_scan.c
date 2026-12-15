@@ -8,6 +8,7 @@
 #include "../../core/wallet.h"
 #include "../../qr/seedqr.h"
 #include "../../ui/dialog.h"
+#include "../../utils/bip39_lang.h"
 #include "../../utils/secure_mem.h"
 #include "../../utils/session_cleanup.h"
 #include "../home/addresses.h"
@@ -16,7 +17,6 @@
 #include "../shared/kef_decrypt_page.h"
 #include "../shared/key_confirmation.h"
 #include "../shared/qr_scanner.h"
-#include "../../utils/bip39_lang.h"
 #include <lvgl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -141,10 +141,9 @@ static bool try_mnemonic(const char *content, size_t len) {
   if (!valid)
     return false;
 
-  key_confirmation_page_create(lv_screen_active(),
-                               return_from_key_confirmation_cb,
-                               success_from_key_confirmation_cb, content, len,
-                               true);
+  key_confirmation_page_create(
+      lv_screen_active(), return_from_key_confirmation_cb,
+      success_from_key_confirmation_cb, content, len, true);
   key_confirmation_page_show();
   return true;
 }

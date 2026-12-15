@@ -216,8 +216,7 @@ static void update_keyboard_state(void) {
   } else if (is_zh) {
     valid_letters =
         bip39_filter_zh_get_valid_letters(s.current_prefix, s.prefix_len);
-    match_count =
-        bip39_filter_zh_count_matches(s.current_prefix, s.prefix_len);
+    match_count = bip39_filter_zh_count_matches(s.current_prefix, s.prefix_len);
   } else {
     valid_letters =
         bip39_filter_get_valid_letters(s.current_prefix, s.prefix_len);
@@ -227,9 +226,8 @@ static void update_keyboard_state(void) {
   ui_keyboard_set_letters_enabled(s.keyboard, valid_letters);
   ui_keyboard_set_key_enabled(s.keyboard, UI_KB_KEY_BACKSPACE,
                               s.prefix_len > 0 || s.current_word_index > 0);
-  ui_keyboard_set_ok_enabled(s.keyboard,
-                             s.prefix_len > 0 && match_count > 0 &&
-                                 match_count <= MAX_FILTERED_WORDS);
+  ui_keyboard_set_ok_enabled(s.keyboard, s.prefix_len > 0 && match_count > 0 &&
+                                             match_count <= MAX_FILTERED_WORDS);
 }
 
 static void back_confirm_cb(bool confirmed, void *user_data) {

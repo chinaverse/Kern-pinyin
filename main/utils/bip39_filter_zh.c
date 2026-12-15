@@ -145,8 +145,8 @@ static int ensure_last_word_cache(const char entered_words[24][16],
                                   int word_count) {
   if (valid_last_words_count == 0) {
     const char *temp[MAX_VALID_LAST_WORDS_ZH];
-    return bip39_filter_zh_get_valid_last_words(entered_words, word_count,
-                                                temp, MAX_VALID_LAST_WORDS_ZH);
+    return bip39_filter_zh_get_valid_last_words(entered_words, word_count, temp,
+                                                MAX_VALID_LAST_WORDS_ZH);
   }
   return valid_last_words_count;
 }
@@ -224,11 +224,9 @@ int bip39_filter_zh_get_valid_last_words(const char entered_words[24][16],
   return count;
 }
 
-uint32_t
-bip39_filter_zh_get_valid_letters_for_last_word(const char entered_words[24][16],
-                                                int word_count,
-                                                const char *prefix,
-                                                int prefix_len) {
+uint32_t bip39_filter_zh_get_valid_letters_for_last_word(
+    const char entered_words[24][16], int word_count, const char *prefix,
+    int prefix_len) {
   if (!wordlist)
     return 0xFFFFFFFF;
 
@@ -267,7 +265,8 @@ int bip39_filter_zh_last_word_by_prefix(const char entered_words[24][16],
     int count =
         valid_last_words_count < max_words ? valid_last_words_count : max_words;
     for (int i = 0; i < count; i++)
-      out_words[i] = bip39_get_word_by_index(wordlist, valid_last_words_cache[i]);
+      out_words[i] =
+          bip39_get_word_by_index(wordlist, valid_last_words_cache[i]);
     return count;
   }
 

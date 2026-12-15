@@ -356,8 +356,7 @@ static void update_keyboard_state(void) {
   } else if (is_zh) {
     valid_letters =
         bip39_filter_zh_get_valid_letters(s.current_prefix, s.prefix_len);
-    match_count =
-        bip39_filter_zh_count_matches(s.current_prefix, s.prefix_len);
+    match_count = bip39_filter_zh_count_matches(s.current_prefix, s.prefix_len);
   } else {
     valid_letters =
         bip39_filter_get_valid_letters(s.current_prefix, s.prefix_len);
@@ -367,9 +366,8 @@ static void update_keyboard_state(void) {
   ui_keyboard_set_letters_enabled(s.keyboard, valid_letters);
   ui_keyboard_set_key_enabled(s.keyboard, UI_KB_KEY_BACKSPACE,
                               s.prefix_len > 0);
-  ui_keyboard_set_ok_enabled(s.keyboard,
-                             s.prefix_len > 0 && match_count > 0 &&
-                                 match_count <= MAX_FILTERED_WORDS);
+  ui_keyboard_set_ok_enabled(s.keyboard, s.prefix_len > 0 && match_count > 0 &&
+                                             match_count <= MAX_FILTERED_WORDS);
 }
 
 static void keyboard_back_btn_cb(lv_event_t *e) {
@@ -558,10 +556,9 @@ static void load_btn_cb(lv_event_t *e) {
   }
 
   mnemonic_editor_page_hide();
-  key_confirmation_page_create(lv_screen_active(),
-                               return_from_key_confirmation_cb,
-                               s.success_callback, mnemonic, strlen(mnemonic),
-                               false);
+  key_confirmation_page_create(
+      lv_screen_active(), return_from_key_confirmation_cb, s.success_callback,
+      mnemonic, strlen(mnemonic), false);
   key_confirmation_page_show();
   secure_memzero(mnemonic, sizeof(mnemonic));
 }

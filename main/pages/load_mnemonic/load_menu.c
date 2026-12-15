@@ -70,8 +70,7 @@ static void return_from_qr_scanner_cb(void) {
     } else {
       key_confirmation_page_create(
           lv_screen_active(), return_from_key_confirmation_cb,
-          success_from_key_confirmation_cb, scanned_content, content_len,
-          true);
+          success_from_key_confirmation_cb, scanned_content, content_len, true);
       key_confirmation_page_show();
     }
     free(envelope);

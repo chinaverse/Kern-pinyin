@@ -517,7 +517,8 @@ static bool derive_lang_filename(const char *kef_filename, char *out,
     return false;
 
   memcpy(out, kef_filename, stem_len);
-  snprintf(out + stem_len, out_size - stem_len, "%s", STORAGE_MNEMONIC_LANG_EXT);
+  snprintf(out + stem_len, out_size - stem_len, "%s",
+           STORAGE_MNEMONIC_LANG_EXT);
   return true;
 }
 

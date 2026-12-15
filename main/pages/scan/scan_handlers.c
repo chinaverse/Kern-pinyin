@@ -13,11 +13,11 @@
 #include "../../ui/theme.h"
 #include "../../utils/bip39_lang.h"
 #include "../../utils/secure_mem.h"
-#include "secure_memory.h"
 #include "../shared/address_checker.h"
 #include "../shared/descriptor_loader.h"
 #include "kern_wally.h"
 #include "scan_internal.h"
+#include "secure_memory.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
@@ -175,6 +175,7 @@ void scan_handle_mnemonic(const char *data, size_t len) {
   // Store mnemonic for the language choice and confirmation callbacks
   scan_ctx.scanned_mnemonic = mnemonic;
 
-  ui_mnemonic_lang_selector_create(lv_screen_active(), scan_mnemonic_lang_back_cb,
+  ui_mnemonic_lang_selector_create(lv_screen_active(),
+                                   scan_mnemonic_lang_back_cb,
                                    scan_mnemonic_lang_chosen_cb);
 }

@@ -134,8 +134,7 @@ void storage_mnemonic_filename(storage_location_t loc, const char *id,
  *                      storage_list_mnemonics().
  */
 KERN_WARN_UNUSED_RESULT esp_err_t
-storage_mark_mnemonic_chinese(storage_location_t loc,
-                              const char *kef_filename);
+storage_mark_mnemonic_chinese(storage_location_t loc, const char *kef_filename);
 
 /**
  * @return true if storage_mark_mnemonic_chinese() was called for this

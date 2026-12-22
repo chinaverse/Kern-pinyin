@@ -39,6 +39,8 @@ static struct {
   ui_keyboard_t *keyboard;
   void (*return_callback)(void);
   void (*success_callback)(void);
+  mnemonic_editor_select_cb_t select_callback;
+  const char *action_label;
 
   bip39_lang_t current_lang; /* zero-initialized: BIP39_LANG_EN */
   int total_words;
@@ -111,10 +113,7 @@ static int zh_count_last_word_matches(void) {
 }
 
 static void cleanup_ui(void) {
-  if (s.back_btn) {
-    lv_obj_del(s.back_btn);
-    s.back_btn = NULL;
-  }
+  ui_delete_obj(&s.back_btn);
   if (s.current_menu) {
     ui_menu_destroy(s.current_menu);
     s.current_menu = NULL;
@@ -410,9 +409,15 @@ static void finish_mnemonic(void) {
   }
 
   manual_input_page_hide();
-  mnemonic_editor_page_create(lv_screen_active(), s.return_callback,
-                              s.success_callback, mnemonic,
-                              s.checksum_filter_mode);
+  if (s.select_callback) {
+    mnemonic_editor_page_create_for_selection(
+        lv_screen_active(), s.return_callback, s.select_callback, mnemonic,
+        s.action_label);
+  } else {
+    mnemonic_editor_page_create(lv_screen_active(), s.return_callback,
+                                s.success_callback, mnemonic,
+                                s.checksum_filter_mode);
+  }
   mnemonic_editor_page_show();
   secure_memzero(mnemonic, sizeof(mnemonic));
 }
@@ -451,19 +456,43 @@ void manual_input_page_create(lv_obj_t *parent, void (*return_cb)(void),
   create_lang_menu();
 }
 
+static bool is_valid_word_count(int word_count, bool checksum_filter) {
+  if (checksum_filter)
+    return word_count == 12 || word_count == 24;
+  return word_count >= 12 && word_count <= 24 && (word_count % 3) == 0;
+}
+
 void manual_input_page_create_with_word_count(lv_obj_t *parent,
                                               void (*return_cb)(void),
                                               void (*success_cb)(void),
                                               bool checksum_filter_last_word,
                                               int word_count) {
   session_cleanup_register(manual_input_page_destroy);
-  if (word_count != 12 && word_count != 24)
+  if (!is_valid_word_count(word_count, checksum_filter_last_word))
     return;
 
   if (!create_page(parent, return_cb, success_cb, checksum_filter_last_word,
                    true))
     return;
 
+  s.pending_word_count = word_count;
+  create_lang_menu();
+}
+
+void manual_input_page_create_for_selection(
+    lv_obj_t *parent, void (*return_cb)(void),
+    mnemonic_editor_select_cb_t select_cb, int word_count,
+    const char *action_label) {
+  session_cleanup_register(manual_input_page_destroy);
+  if (!select_cb || !is_valid_word_count(word_count, false))
+    return;
+
+  if (!create_page(parent, return_cb, NULL, false, true))
+    return;
+
+  s.select_callback = select_cb;
+  s.action_label = action_label;
+  // Kern-pinyin: ask for the wordlist first, as the other entries do.
   s.pending_word_count = word_count;
   create_lang_menu();
 }
@@ -487,8 +516,7 @@ void manual_input_page_destroy(void) {
   session_cleanup_unregister(manual_input_page_destroy);
   cleanup_ui();
 
-  if (s.screen)
-    lv_obj_del(s.screen);
+  ui_delete_obj(&s.screen);
 
   secure_memzero(&s, sizeof(s));
   clear_last_word_caches();

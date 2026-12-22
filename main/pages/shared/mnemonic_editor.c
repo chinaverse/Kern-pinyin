@@ -53,6 +53,8 @@ static struct {
 
   void (*return_callback)(void);
   void (*success_callback)(void);
+  mnemonic_editor_select_cb_t select_callback;
+  const char *action_label;
 
   char entered_words[24][16];
   char original_words[24][16];
@@ -267,10 +269,7 @@ static void cleanup_editing_ui(void) {
     ui_keyboard_destroy(s.keyboard);
     s.keyboard = NULL;
   }
-  if (s.keyboard_back_btn) {
-    lv_obj_del(s.keyboard_back_btn);
-    s.keyboard_back_btn = NULL;
-  }
+  ui_delete_obj(&s.keyboard_back_btn);
 }
 
 static void update_word_label(int index) {
@@ -556,6 +555,12 @@ static void load_btn_cb(lv_event_t *e) {
   }
 
   mnemonic_editor_page_hide();
+  if (s.select_callback) {
+    mnemonic_editor_select_cb_t cb = s.select_callback;
+    (void)cb(mnemonic, mnemonic_editor_page_show);
+    secure_memzero(mnemonic, sizeof(mnemonic));
+    return;
+  }
   key_confirmation_page_create(
       lv_screen_active(), return_from_key_confirmation_cb, s.success_callback,
       mnemonic, strlen(mnemonic), false);
@@ -574,7 +579,7 @@ static lv_obj_t *create_column(lv_obj_t *parent, int x, int width, int height) {
   lv_obj_set_style_pad_column(col, 0, 0);
   lv_obj_set_style_radius(col, 0, 0);
   lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(col, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START,
+  lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
                         LV_FLEX_ALIGN_START);
   lv_obj_clear_flag(col, LV_OBJ_FLAG_SCROLLABLE);
   return col;
@@ -629,16 +634,17 @@ static void create_word_grid(void) {
   if (two_columns) {
     // Two columns with chess pattern coloring
     int col_width = grid_width / 2;
-    int btn_height = grid_height / 12;
+    int rows = (s.total_words + 1) / 2;
+    int btn_height = grid_height / rows;
     lv_obj_t *left_col =
         create_column(s.word_grid_container, 0, col_width, grid_height);
     lv_obj_t *right_col = create_column(s.word_grid_container, grid_width / 2,
                                         col_width, grid_height);
 
     for (int i = 0; i < s.total_words; i++) {
-      lv_obj_t *parent_col = (i < 12) ? left_col : right_col;
-      int col_idx = (i < 12) ? 0 : 1;
-      int row_idx = (i < 12) ? i : i - 12;
+      int col_idx = i / rows;
+      int row_idx = i % rows;
+      lv_obj_t *parent_col = col_idx ? right_col : left_col;
       lv_color_t cell_bg =
           ((col_idx + row_idx) % 2 == 0) ? bg_color() : panel_color();
       create_word_button(parent_col, i, btn_height, cell_bg);
@@ -685,7 +691,7 @@ static void create_ui(void) {
   lv_obj_add_event_cb(s.load_btn, load_btn_cb, LV_EVENT_CLICKED, NULL);
 
   s.load_label = lv_label_create(s.load_btn);
-  lv_label_set_text(s.load_label, "Load");
+  lv_label_set_text(s.load_label, s.action_label ? s.action_label : "Load");
   lv_obj_center(s.load_label);
   theme_apply_button_label(s.load_label, false);
 
@@ -693,9 +699,11 @@ static void create_ui(void) {
     update_checksum_ui();
 }
 
-void mnemonic_editor_page_create(lv_obj_t *parent, void (*return_cb)(void),
-                                 void (*success_cb)(void), const char *mnemonic,
-                                 bool new_mnemonic) {
+static void create_editor_page(lv_obj_t *parent, void (*return_cb)(void),
+                               void (*success_cb)(void),
+                               mnemonic_editor_select_cb_t select_cb,
+                               const char *mnemonic, bool new_mnemonic,
+                               const char *action_label) {
   session_cleanup_register(mnemonic_editor_page_destroy);
   if (!parent)
     return;
@@ -703,6 +711,8 @@ void mnemonic_editor_page_create(lv_obj_t *parent, void (*return_cb)(void),
   secure_memzero(&s, sizeof(s));
   s.return_callback = return_cb;
   s.success_callback = success_cb;
+  s.select_callback = select_cb;
+  s.action_label = action_label;
   s.is_new_mnemonic = new_mnemonic;
   s.editing_word_index = -1;
 
@@ -721,6 +731,23 @@ void mnemonic_editor_page_create(lv_obj_t *parent, void (*return_cb)(void),
   s.current_mode = MODE_WORD_GRID;
   s.screen = theme_create_page_container(parent);
   create_ui();
+}
+
+void mnemonic_editor_page_create(lv_obj_t *parent, void (*return_cb)(void),
+                                 void (*success_cb)(void), const char *mnemonic,
+                                 bool new_mnemonic) {
+  create_editor_page(parent, return_cb, success_cb, NULL, mnemonic,
+                     new_mnemonic, NULL);
+}
+
+void mnemonic_editor_page_create_for_selection(
+    lv_obj_t *parent, void (*return_cb)(void),
+    mnemonic_editor_select_cb_t select_cb, const char *mnemonic,
+    const char *action_label) {
+  if (!select_cb)
+    return;
+  create_editor_page(parent, return_cb, NULL, select_cb, mnemonic, false,
+                     action_label);
 }
 
 void mnemonic_editor_page_show(void) {
@@ -745,8 +772,7 @@ void mnemonic_editor_page_destroy(void) {
   session_cleanup_unregister(mnemonic_editor_page_destroy);
   cleanup_editing_ui();
 
-  if (s.screen)
-    lv_obj_del(s.screen);
+  ui_delete_obj(&s.screen);
 
   secure_memzero(&s, sizeof(s));
   clear_last_word_caches();

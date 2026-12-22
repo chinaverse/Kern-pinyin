@@ -10,9 +10,12 @@
 #include "core/key.h"
 #include "core/kef.h"
 #include "core/wallet.h"
+#include "pages/home/bip85.h"
 #include "pages/home/home.h"
+#include "pages/home/mnemonic_xor.h"
 #include "pages/home/backup/mnemonic_qr.h"
 #include "pages/login/login.h"
+#include "pages/shared/descriptor_loader.h"
 #include "pages/shared/kef_encrypt_page.h"
 #include "pages/shared/kef_decrypt_page.h"
 #include "pages/shared/key_confirmation.h"
@@ -27,8 +30,10 @@
 #include "ui/dialog.h"
 #include "ui/display_cleanup.h"
 #include "ui/input_helpers.h"
+#include "ui/menu.h"
 #include "ui/nav.h"
 #include "ui/theme_widgets.h"
+#include "ui/word_grid.h"
 #include "ui/session.h"
 #include "utils/session_cleanup.h"
 #include "utils/worker_task.h"
@@ -284,6 +289,10 @@ int main(void) {
   assert(ui_nav_depth() == 1);
 
   mnemonic_qr_page_create(lv_screen_active(), unexpected_callback);
+  bip85_page_create(lv_screen_active(), BIP85_MODE_BASE64_PWD,
+                    unexpected_callback, unexpected_callback);
+  mnemonic_xor_page_create(lv_screen_active(), unexpected_callback,
+                           unexpected_callback);
   kef_encrypt_page_create(lv_screen_active(), unexpected_callback, NULL,
                           (const uint8_t *)mnemonic, strlen(mnemonic), "test", true);
   session_lock_init();
@@ -297,6 +306,20 @@ int main(void) {
   assert_no_copies();
   session_cleanup_run(); /* Repeat cleanup must be harmless. */
   screensaver_destroy();
+
+  /* Mnemonic XOR picker teardown with a high-entropy active mnemonic. */
+  static const char xor_mnemonic[] =
+      "abuse boss fly battle rubber wasp afraid hamster guide essence vibrant "
+      "tattoo";
+  assert(key_load_from_mnemonic(xor_mnemonic, NULL, false));
+  uint32_t children = lv_obj_get_child_count(lv_screen_active());
+  mnemonic_xor_page_create(lv_screen_active(), unexpected_callback,
+                           unexpected_callback);
+  assert(lv_obj_get_child_count(lv_screen_active()) > children);
+  session_cleanup_run();
+  assert(lv_obj_get_child_count(lv_screen_active()) == children);
+  key_unload();
+  lv_obj_clean(lv_screen_active());
 
   /* A second timeout while already locked must discard PIN entry too. */
   pin_page_create(lv_screen_active(), PIN_PAGE_UNLOCK, unexpected_callback, NULL);
@@ -336,6 +359,41 @@ int main(void) {
   lv_timer_handler();
   assert(!key_is_loaded());
   assert_no_copies();
+
+  /* ui_menu hides and deletes its back button atomically with its container. */
+  uint32_t base_children = lv_obj_get_child_count(lv_screen_active());
+  ui_menu_t *menu =
+      ui_menu_create(lv_screen_active(), "Menu", unexpected_callback);
+  assert(menu);
+  assert(lv_obj_get_child_count(lv_screen_active()) == base_children + 1);
+  ui_menu_add_entry(menu, "Entry", unexpected_callback);
+  ui_menu_show(menu);
+  lv_obj_update_layout(lv_screen_active());
+  lv_point_t back_pt = {
+      theme_small_padding() + theme_corner_button_width() / 2,
+      theme_small_padding() + theme_corner_button_height() / 2,
+  };
+  assert(lv_indev_search_obj(lv_screen_active(), &back_pt) !=
+         lv_screen_active());
+  ui_menu_hide(menu);
+  lv_obj_update_layout(lv_screen_active());
+  assert(lv_indev_search_obj(lv_screen_active(), &back_pt) ==
+         lv_screen_active());
+  ui_menu_destroy(menu);
+  assert(lv_obj_get_child_count(lv_screen_active()) == base_children);
+
+  /* A lock with the Descriptor Loaded menu up tears the menu down. */
+  descriptor_loader_show_loaded_menu("id", unexpected_callback);
+  assert(lv_obj_get_child_count(lv_screen_active()) == base_children + 1);
+  session_cleanup_run();
+  assert(lv_obj_get_child_count(lv_screen_active()) == base_children);
+
+  /* Word grid wipes its temporary mnemonic copy before returning. */
+  lv_obj_t *grid =
+      ui_word_grid_create_from_mnemonic(lv_screen_active(), mnemonic, 600);
+  assert(grid);
+  assert_no_copies();
+  lv_obj_delete(grid);
 
   memset(buffers[0], 0xa5, buffer_size);
   memset(buffers[1], 0xa5, buffer_size);

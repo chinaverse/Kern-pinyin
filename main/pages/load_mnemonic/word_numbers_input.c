@@ -23,12 +23,17 @@ static ui_numeric_keypad_t *keypad = NULL;
 static const struct words *bip39_wordlist = NULL;
 static void (*return_callback)(void) = NULL;
 static void (*success_callback)(void) = NULL;
+static mnemonic_editor_select_cb_t select_callback = NULL;
+static const char *action_label = NULL;
 static uint16_t entered_numbers[MAX_WORDS];
 static size_t target_word_count = 0;
 static size_t current_word_index = 0;
+// Word count fixed by the caller (selection mode), else 0 to ask for it.
+static int preset_word_count = 0;
 
 static void create_lang_menu(void);
 static void on_lang_selected(bip39_lang_t lang);
+static void word_count_selected_cb(int word_count);
 
 static const char *word_for_number(uint16_t number) {
   if (!bip39_wordlist || number < 1 || number > 2048)
@@ -55,8 +60,14 @@ static void finish_mnemonic(void) {
   }
 
   word_numbers_input_page_hide();
-  mnemonic_editor_page_create(lv_screen_active(), return_callback,
-                              success_callback, mnemonic, false);
+  if (select_callback) {
+    mnemonic_editor_page_create_for_selection(lv_screen_active(),
+                                              return_callback, select_callback,
+                                              mnemonic, action_label);
+  } else {
+    mnemonic_editor_page_create(lv_screen_active(), return_callback,
+                                success_callback, mnemonic, false);
+  }
   mnemonic_editor_page_show();
   secure_memzero(mnemonic, sizeof(mnemonic));
 }
@@ -130,10 +141,15 @@ static void on_lang_selected(bip39_lang_t lang) {
     return;
   }
 
-  ui_word_count_selector_create(word_numbers_screen, word_count_back_cb,
-                                word_count_selected_cb);
+  if (preset_word_count > 0)
+    word_count_selected_cb(preset_word_count);
+  else
+    ui_word_count_selector_create(word_numbers_screen, word_count_back_cb,
+                                  word_count_selected_cb);
 }
 
+// Kern-pinyin: every entry starts by asking which wordlist the numbers index
+// into, English or Chinese.
 static void create_lang_menu(void) {
   if (word_numbers_screen)
     lv_obj_clear_flag(word_numbers_screen, LV_OBJ_FLAG_HIDDEN);
@@ -141,38 +157,70 @@ static void create_lang_menu(void) {
                                    on_lang_selected);
 }
 
-void word_numbers_input_page_create(lv_obj_t *parent, void (*return_cb)(void),
-                                    void (*success_cb)(void)) {
+static bool create_page(lv_obj_t *parent, void (*return_cb)(void),
+                        void (*success_cb)(void),
+                        mnemonic_editor_select_cb_t select_cb,
+                        const char *label) {
   session_cleanup_register(word_numbers_input_page_destroy);
   if (!parent)
-    return;
+    return false;
 
   return_callback = return_cb;
   success_callback = success_cb;
+  select_callback = select_cb;
+  action_label = label;
   secure_memzero(entered_numbers, sizeof(entered_numbers));
   target_word_count = 0;
   current_word_index = 0;
-  bip39_wordlist = NULL;
+  preset_word_count = 0;
+  bip39_wordlist = NULL; /* chosen in on_lang_selected() */
 
   word_numbers_screen = theme_create_page_container(parent);
+  return word_numbers_screen != NULL;
+}
+
+void word_numbers_input_page_create(lv_obj_t *parent, void (*return_cb)(void),
+                                    void (*success_cb)(void)) {
+  if (!create_page(parent, return_cb, success_cb, NULL, NULL))
+    return;
+
   create_lang_menu();
 }
 
-void word_numbers_input_page_show(void) { ui_show(word_numbers_screen); }
+void word_numbers_input_page_create_for_selection(
+    lv_obj_t *parent, void (*return_cb)(void),
+    mnemonic_editor_select_cb_t select_cb, int word_count, const char *label) {
+  if (!select_cb)
+    return;
+  if (word_count != 0 &&
+      (word_count < 12 || word_count > 24 || (word_count % 3) != 0))
+    return;
+
+  if (!create_page(parent, return_cb, NULL, select_cb, label))
+    return;
+
+  preset_word_count = word_count;
+  create_lang_menu();
+}
+
+void word_numbers_input_page_show(void) {
+  if (!keypad)
+    ui_show(word_numbers_screen);
+}
 
 void word_numbers_input_page_hide(void) { ui_hide(word_numbers_screen); }
 
 void word_numbers_input_page_destroy(void) {
   session_cleanup_unregister(word_numbers_input_page_destroy);
   ui_numeric_keypad_close(&keypad);
-  if (word_numbers_screen) {
-    lv_obj_del(word_numbers_screen);
-    word_numbers_screen = NULL;
-  }
+  ui_delete_obj(&word_numbers_screen);
   bip39_wordlist = NULL;
   return_callback = NULL;
   success_callback = NULL;
+  select_callback = NULL;
+  action_label = NULL;
   target_word_count = 0;
   current_word_index = 0;
+  preset_word_count = 0;
   secure_memzero(entered_numbers, sizeof(entered_numbers));
 }

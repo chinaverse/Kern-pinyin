@@ -7,19 +7,17 @@
 #include "../../core/secp_hardening.h"
 #include "../../core/wallet.h"
 #include "../../qr/seedqr.h"
-#include "../../ui/assets/icons.h"
 #include "../../ui/dialog.h"
 #include "../../ui/language_selector.h"
-#include "../../ui/theme.h"
 #include "../../utils/bip39_lang.h"
 #include "../../utils/secure_mem.h"
 #include "../shared/address_checker.h"
 #include "../shared/descriptor_loader.h"
+#include "../shared/key_confirmation.h"
 #include "kern_wally.h"
 #include "scan_internal.h"
 #include "secure_memory.h"
 #include <lvgl.h>
-#include <stdio.h>
 #include <string.h>
 #include <wally_bip32.h>
 #include <wally_bip39.h>
@@ -89,7 +87,7 @@ static void mnemonic_confirm_cb(bool confirmed, void *user_data) {
 
   // Load new mnemonic (no passphrase, will use current network)
   if (!key_load_from_mnemonic(scan_ctx.scanned_mnemonic, NULL,
-                              net == WALLET_NETWORK_TESTNET)) {
+                              net != WALLET_NETWORK_MAINNET)) {
     SECURE_FREE_STRING(scan_ctx.scanned_mnemonic);
     dialog_show_error_timeout("Failed to load mnemonic", scan_ctx.return_cb, 0);
     return;
@@ -103,7 +101,7 @@ static void mnemonic_confirm_cb(bool confirmed, void *user_data) {
   }
 
   secp_blind_refresh();
-  registry_init(net == WALLET_NETWORK_TESTNET);
+  registry_init(net != WALLET_NETWORK_MAINNET);
 
   SECURE_FREE_STRING(scan_ctx.scanned_mnemonic);
 
@@ -119,10 +117,6 @@ static void mnemonic_confirm_cb(bool confirmed, void *user_data) {
 static void show_replace_key_confirm(void) {
   char *mnemonic = scan_ctx.scanned_mnemonic;
 
-  char current_fp[9];
-  if (!key_get_fingerprint_hex(current_fp))
-    strcpy(current_fp, "????????");
-
   char new_fp[9];
   if (!key_mnemonic_fingerprint_hex(mnemonic, new_fp)) {
     SECURE_FREE_STRING(scan_ctx.scanned_mnemonic);
@@ -131,17 +125,7 @@ static void show_replace_key_confirm(void) {
     return;
   }
 
-  lv_color32_t c = lv_color_to_32(highlight_color(), LV_OPA_COVER);
-  uint32_t highlight = (c.red << 16) | (c.green << 8) | c.blue;
-
-  char msg[256];
-  snprintf(msg, sizeof(msg),
-           "Replace current key?\n\n" ICON_FINGERPRINT " %s\n" LV_SYMBOL_DOWN
-           "\n#%06X " ICON_FINGERPRINT " %s#\n\n"
-           "Passphrase and unregistered descriptors will be discarded.",
-           current_fp, (unsigned)highlight, new_fp);
-
-  dialog_show_confirm(msg, mnemonic_confirm_cb, NULL, DIALOG_STYLE_FULLSCREEN);
+  key_confirmation_show_replace_dialog(new_fp, mnemonic_confirm_cb, NULL);
 }
 
 static void scan_mnemonic_lang_back_cb(void) {

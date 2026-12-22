@@ -15,6 +15,7 @@
 
 #include "bip32_path.h"
 #include "descriptor_checksum.h"
+#include "descriptor_type.h"
 #include "miniscript_policy.h"
 #include "psbt_internal.h"
 #include "registry.h"
@@ -29,6 +30,7 @@ typedef struct {
   validation_complete_cb callback;
   validation_confirm_cb confirm_cb;
   validation_info_confirm_cb info_confirm_cb;
+  validation_id_loc_cb id_loc_cb;
   void *user_data;
   descriptor_info_t info;
   /* Keyed loads keep the parsed descriptor for registry_add_parsed. */
@@ -174,23 +176,15 @@ static bool descriptor_has_private_key(const struct wally_descriptor *desc) {
 // sortedmulti(), pk() and other descriptors without an address.
 static descriptor_validation_result_t
 check_top_level(const struct wally_descriptor *desc) {
-  static const char *const supported[] = {"pkh(", "wpkh(", "sh(", "wsh(",
-                                          "tr("};
-  char *canon = NULL;
-  if (wally_descriptor_canonicalize(desc, WALLY_MS_CANONICAL_NO_CHECKSUM,
-                                    &canon) != WALLY_OK ||
-      !canon)
+  descriptor_type_t type = DESCRIPTOR_TYPE_OTHER;
+  if (!descriptor_type_get(desc, &type))
     return VALIDATION_INTERNAL_ERROR;
-  bool known = false;
-  for (size_t i = 0; i < sizeof(supported) / sizeof(supported[0]); i++)
-    if (strncmp(canon, supported[i], strlen(supported[i])) == 0)
-      known = true;
   bool miniscript_wrapper =
-      strncmp(canon, "wsh(", 4) == 0 || strncmp(canon, "tr(", 3) == 0;
-  wally_free_string(canon);
+      type == DESCRIPTOR_TYPE_WSH || type == DESCRIPTOR_TYPE_TR;
   if (miniscript_policy_is_miniscript(desc) && !miniscript_wrapper)
     return VALIDATION_UNSUPPORTED_MINISCRIPT;
-  return known ? VALIDATION_SUCCESS : VALIDATION_UNSUPPORTED_TOP_LEVEL;
+  return type != DESCRIPTOR_TYPE_OTHER ? VALIDATION_SUCCESS
+                                       : VALIDATION_UNSUPPORTED_TOP_LEVEL;
 }
 
 // Signing regenerates sh()/wsh() inner scripts into PSBT_MAX_INNER_SCRIPT_LEN
@@ -209,7 +203,8 @@ descriptor_scripts_are_generatable(const struct wally_descriptor *desc) {
          written <= sizeof(work);
 }
 
-// Parse multisig threshold from descriptor string (e.g., "multi(2,..." -> 2)
+// Parse multisig threshold from descriptor string ("multi(2,..." or
+// "sortedmulti(2,..." -> 2)
 static uint32_t parse_multisig_threshold(const char *descriptor_str) {
   const char *multi = strstr(descriptor_str, "multi(");
   if (!multi) {
@@ -338,36 +333,14 @@ classify_tr_keypath(struct wally_descriptor *descriptor, int our_key_index) {
 }
 
 // Outer script as the canonical form names it, NULL for anything else.
-static const char *descriptor_script_type(struct wally_descriptor *descriptor) {
-  static const struct {
-    const char *prefix;
-    const char *name;
-  } types[] = {
-      {"sh(wpkh(", "sh(wpkh)"},
-      {"sh(wsh(", "sh(wsh)"},
-      {"sh(", "sh"},
-      {"wpkh(", "wpkh"},
-      {"wsh(", "wsh"},
-      {"pkh(", "pkh"},
-      {"tr(", "tr"},
-  };
-  char *canon = NULL;
-  if (wally_descriptor_canonicalize(descriptor, WALLY_MS_CANONICAL_NO_CHECKSUM,
-                                    &canon) != WALLY_OK ||
-      !canon)
-    return NULL;
-  const char *name = NULL;
-  for (size_t i = 0; i < sizeof(types) / sizeof(types[0]) && !name; i++)
-    if (strncmp(canon, types[i].prefix, strlen(types[i].prefix)) == 0)
-      name = types[i].name;
-  wally_free_string(canon);
-  return name;
+static const char *descriptor_script_type(const struct wally_descriptor *desc) {
+  descriptor_type_t type = DESCRIPTOR_TYPE_OTHER;
+  return descriptor_type_get(desc, &type) ? descriptor_type_name(type) : NULL;
 }
 
-static bool extract_descriptor_info(struct wally_descriptor *descriptor,
-                                    const char *descriptor_str,
-                                    int our_key_index,
-                                    descriptor_info_t *info) {
+bool descriptor_info_extract(struct wally_descriptor *descriptor,
+                             const char *descriptor_str, int our_key_index,
+                             descriptor_info_t *info) {
   memset(info, 0, sizeof(descriptor_info_t));
 
   /* static_checks rejects more keys than letter IDs; this guards keys[]. */
@@ -389,6 +362,7 @@ static bool extract_descriptor_info(struct wally_descriptor *descriptor,
 
   if (info->is_multisig) {
     info->threshold = parse_multisig_threshold(descriptor_str);
+    info->is_sorted = strstr(descriptor_str, "sortedmulti(") != NULL;
   }
 
   /* Each distinct key is listed by its first expression. */
@@ -439,6 +413,41 @@ static bool extract_descriptor_info(struct wally_descriptor *descriptor,
   return true;
 }
 
+void descriptor_info_policy_name(const descriptor_info_t *info, char *out,
+                                 size_t out_len) {
+  if (info->is_miniscript)
+    snprintf(out, out_len, "Miniscript (%u key%s)", info->num_keys,
+             info->num_keys == 1 ? "" : "s");
+  else if (info->is_multisig)
+    snprintf(out, out_len, "%s %u of %u",
+             info->is_sorted ? "sortedmulti" : "multi", info->threshold,
+             info->num_keys);
+  else if (info->script_type)
+    snprintf(out, out_len, "Single-sig (%s)", info->script_type);
+  else
+    snprintf(out, out_len, "Single-sig");
+}
+
+static void id_loc_proceed(const char *id, storage_location_t loc,
+                           void *user_data) {
+  (void)user_data;
+  if (!ctx_callback_is_live())
+    return;
+  pending_generation = 0;
+  if (!id || strlen(id) == 0) {
+    complete_validation(VALIDATION_USER_DECLINED);
+    return;
+  }
+  bool added = registry_persist_or_add_parsed(
+      id, current_ctx->descriptor, (size_t)current_ctx->key_index, loc);
+  current_ctx->descriptor = NULL;
+  if (!added) {
+    ESP_LOGE(TAG, "Failed to register descriptor '%s'", id);
+    complete_validation(VALIDATION_STORE_FAILED);
+    return;
+  }
+  complete_validation_with_id(VALIDATION_SUCCESS, id);
+}
 static bool build_session_descriptor_id(char out[REGISTRY_ID_MAX_LEN]) {
   if (current_ctx->descriptor_checksum[0] == '\0')
     return false;
@@ -457,25 +466,6 @@ static bool build_session_descriptor_id(char out[REGISTRY_ID_MAX_LEN]) {
   }
 
   return false;
-}
-
-static void build_session_descriptor_label(char out[REGISTRY_LABEL_MAX_LEN]) {
-  if (!out)
-    return;
-
-  if (current_ctx->info.is_miniscript) {
-    snprintf(out, REGISTRY_LABEL_MAX_LEN, "Miniscript (%u key%s)",
-             current_ctx->info.num_keys,
-             current_ctx->info.num_keys == 1 ? "" : "s");
-  } else if (current_ctx->info.is_multisig) {
-    snprintf(out, REGISTRY_LABEL_MAX_LEN, "Multisig (%u of %u)",
-             current_ctx->info.threshold, current_ctx->info.num_keys);
-  } else if (current_ctx->info.script_type) {
-    snprintf(out, REGISTRY_LABEL_MAX_LEN, "Single-sig (%s)",
-             current_ctx->info.script_type);
-  } else {
-    snprintf(out, REGISTRY_LABEL_MAX_LEN, "Single-sig");
-  }
 }
 
 static void session_register_current_descriptor(void) {
@@ -503,7 +493,7 @@ static void session_register_current_descriptor(void) {
   }
 
   char label[REGISTRY_LABEL_MAX_LEN];
-  build_session_descriptor_label(label);
+  descriptor_info_policy_name(&current_ctx->info, label, sizeof(label));
   // The descriptor is loaded either way; without a label it lists under its id.
   if (!registry_set_label(id, label))
     ESP_LOGW(TAG, "Failed to label session descriptor '%s'", id);
@@ -524,14 +514,20 @@ static void info_confirm_proceed(bool confirmed, void *user_data) {
     return;
   }
 
-  session_register_current_descriptor();
+  if (current_ctx->id_loc_cb) {
+    pending_generation = current_ctx->generation;
+    current_ctx->id_loc_cb(id_loc_proceed, current_ctx->user_data);
+  } else {
+    session_register_current_descriptor();
+  }
 }
 
 /* Show the info dialog, or auto-confirm when the caller passed no callback. */
 static void show_info_or_auto_confirm(void) {
   pending_generation = current_ctx->generation;
   if (current_ctx->info_confirm_cb)
-    current_ctx->info_confirm_cb(&current_ctx->info, info_confirm_proceed);
+    current_ctx->info_confirm_cb(&current_ctx->info, info_confirm_proceed,
+                                 current_ctx->user_data);
   else
     info_confirm_proceed(true, NULL);
 }
@@ -696,7 +692,7 @@ static void show_keyed_info(struct wally_descriptor *descriptor,
              purpose, script_name);
   }
 
-  bool have_info = extract_descriptor_info(
+  bool have_info = descriptor_info_extract(
       descriptor, current_ctx->descriptor_str, key_index, &current_ctx->info);
   current_ctx->descriptor = descriptor;
   current_ctx->key_index = key_index;
@@ -850,6 +846,15 @@ void descriptor_validate_and_load(const char *descriptor_str,
                                   validation_confirm_cb confirm_cb,
                                   validation_info_confirm_cb info_confirm_cb,
                                   void *user_data) {
+  descriptor_validate_and_load_persistent(descriptor_str, callback, confirm_cb,
+                                          info_confirm_cb, NULL, user_data);
+}
+
+void descriptor_validate_and_load_persistent(
+    const char *descriptor_str, validation_complete_cb callback,
+    validation_confirm_cb confirm_cb,
+    validation_info_confirm_cb info_confirm_cb, validation_id_loc_cb id_loc_cb,
+    void *user_data) {
   if (descriptor_str && callback &&
       (!key_is_loaded() || !wallet_is_initialized())) {
     cleanup_context();
@@ -863,6 +868,7 @@ void descriptor_validate_and_load(const char *descriptor_str,
     return;
 
   current_ctx->confirm_cb = confirm_cb;
+  current_ctx->id_loc_cb = id_loc_cb;
 
   int key_index = find_matching_key_index(descriptor, 0);
   if (key_index < 0) {
@@ -881,7 +887,8 @@ void descriptor_validate_and_load(const char *descriptor_str,
     return;
   }
 
-  if (!checksum_and_dedup(descriptor))
+  /* One descriptor may be registered under several ids */
+  if (!id_loc_cb && !checksum_and_dedup(descriptor))
     return;
 
   show_keyed_info(descriptor, key_index);
@@ -890,7 +897,7 @@ void descriptor_validate_and_load(const char *descriptor_str,
 // Watch-only: extract info and show the "Load?" dialog, skipping the xpub
 // verification and PSB warning that the keyed path performs.
 static void watch_only_show_info(struct wally_descriptor *descriptor) {
-  bool have_info = extract_descriptor_info(
+  bool have_info = descriptor_info_extract(
       descriptor, current_ctx->descriptor_str, -1, &current_ctx->info);
   wally_descriptor_free(descriptor);
   if (!have_info) {

@@ -329,12 +329,9 @@ void mnemonic_qr_page_destroy(void) {
   SECURE_FREE_BUFFER(s.compact_seedqr_data, s.compact_seedqr_len);
   SECURE_FREE_STRING(s.encrypted_qr_data);
 
-  if (s.back_button)
-    lv_obj_del(s.back_button);
-  if (s.lang_toggle_btn)
-    lv_obj_del(s.lang_toggle_btn); /* also deletes lang_toggle_label */
-  if (s.screen)
-    lv_obj_del(s.screen);
+  ui_delete_obj(&s.back_button);
+  ui_delete_obj(&s.lang_toggle_btn); /* also deletes lang_toggle_label */
+  ui_delete_obj(&s.screen);
 
   secure_memzero(&s, sizeof(s));
 }

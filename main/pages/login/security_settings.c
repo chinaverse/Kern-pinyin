@@ -15,7 +15,7 @@
 
 // -- Top-level security menu --
 static ui_menu_t *security_menu = NULL;
-static lv_obj_t *security_screen = NULL;
+static lv_obj_t *security_parent = NULL;
 static void (*return_callback)(void) = NULL;
 
 // -- Session timeout detail page --
@@ -96,12 +96,7 @@ static void show_timeout_page(void) {
                               timeout_dropdown_cb, timeout_back_cb);
 }
 
-static void destroy_timeout_page(void) {
-  if (timeout_screen) {
-    lv_obj_delete(timeout_screen);
-    timeout_screen = NULL;
-  }
-}
+static void destroy_timeout_page(void) { ui_delete_obj(&timeout_screen); }
 
 // ── Secure boot ──
 
@@ -118,17 +113,12 @@ static void secure_boot_cb(void) {
 
 // ── Menu ──
 
-static void security_back_cb(void) {
-  if (return_callback)
-    return_callback();
-}
-
 static void rebuild_menu(void) {
   if (security_menu) {
     ui_menu_destroy(security_menu);
     security_menu = NULL;
   }
-  security_menu = ui_menu_create(security_screen, "Security", security_back_cb);
+  security_menu = ui_menu_create(security_parent, "Security", return_callback);
   if (pin_is_configured()) {
     ui_menu_add_entry(security_menu, "PIN Settings", pin_settings_cb);
   } else {
@@ -145,7 +135,7 @@ void security_settings_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   security_menu = NULL;
   timeout_screen = NULL;
   return_callback = return_cb;
-  security_screen = theme_create_page_container(parent);
+  security_parent = parent;
   rebuild_menu();
 }
 
@@ -160,9 +150,6 @@ void security_settings_page_destroy(void) {
     ui_menu_destroy(security_menu);
     security_menu = NULL;
   }
-  if (security_screen) {
-    lv_obj_delete(security_screen);
-    security_screen = NULL;
-  }
+  security_parent = NULL;
   return_callback = NULL;
 }

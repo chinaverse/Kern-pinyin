@@ -17,6 +17,7 @@
 #include <wally_core.h>
 
 static void (*success_callback)(void) = NULL;
+static load_storage_data_cb_t data_callback = NULL;
 // Set by load_selected() just before decrypting, consumed by
 // success_from_kef_decrypt() once the KEF envelope's plaintext (raw
 // entropy) comes back, to know which wordlist to re-render it in.
@@ -43,6 +44,13 @@ static void return_from_kef_decrypt(void) {
 }
 
 static void success_from_kef_decrypt(const uint8_t *data, size_t len) {
+  if (data_callback) {
+    load_storage_data_cb_t cb = data_callback;
+    cb(data, len, storage_browser_show);
+    kef_decrypt_page_destroy();
+    return;
+  }
+
   // The KEF envelope's plaintext is always raw entropy (see
   // store_mnemonic.c), which is language-neutral -- but for a mnemonic
   // saved from Chinese input, re-rendering it back into words must use
@@ -121,14 +129,16 @@ static char *get_display_name(storage_location_t loc, const char *filename) {
 
 /* ---------- Page lifecycle ---------- */
 
-void load_storage_page_create(lv_obj_t *parent, void (*return_cb)(void),
-                              void (*success_cb)(void),
-                              storage_location_t location) {
+static void create_storage_page(lv_obj_t *parent, void (*return_cb)(void),
+                                void (*success_cb)(void),
+                                load_storage_data_cb_t data_cb,
+                                storage_location_t location) {
   session_cleanup_register(load_storage_page_destroy);
   if (!parent)
     return;
 
   success_callback = success_cb;
+  data_callback = data_cb;
 
   storage_browser_config_t config = {
       .item_type_name = "mnemonic",
@@ -143,11 +153,27 @@ void load_storage_page_create(lv_obj_t *parent, void (*return_cb)(void),
   storage_browser_create(parent, &config);
 }
 
+void load_storage_page_create(lv_obj_t *parent, void (*return_cb)(void),
+                              void (*success_cb)(void),
+                              storage_location_t location) {
+  create_storage_page(parent, return_cb, success_cb, NULL, location);
+}
+
+void load_storage_page_create_for_selection(lv_obj_t *parent,
+                                            void (*return_cb)(void),
+                                            load_storage_data_cb_t data_cb,
+                                            storage_location_t location) {
+  if (!data_cb)
+    return;
+  create_storage_page(parent, return_cb, NULL, data_cb, location);
+}
+
 void load_storage_page_show(void) { storage_browser_show(); }
 
 void load_storage_page_destroy(void) {
   session_cleanup_unregister(load_storage_page_destroy);
   storage_browser_destroy();
   success_callback = NULL;
+  data_callback = NULL;
   pending_is_chinese = false;
 }
